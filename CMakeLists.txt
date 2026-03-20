@@ -34,19 +34,12 @@ ADD_EXECUTABLE(iPing360App ${SRC}
 
 TARGET_INCLUDE_DIRECTORIES(iPing360App PUBLIC
 	./
-	#${CMAKE_CURRENT_SOURCE_DIR}/src/iPing360App
-	#${CMAKE_CURRENT_SOURCE_DIR}/src/iPing360App/ping-cpp/src/device
-	/home/test/moos-ivp-extend/src/iPing360App/ping-cpp/src
-	#home/test/moos-ivp-extend/src/iPing360App/ping-cpp/src/device #/ping-device-ping360.h
-	/home/test/moos-ivp-extend/src/iPing360App/ping-cpp/src/device
-	/home/test/moos-ivp-extend/src/iPing360App/ping-cpp/src/message
-	/home/test/moos-ivp-extend/src/iPing360App/ping-cpp/src/hal/link/desktop
-  /home/test/moos-ivp-extend/src/iPing360App/ping-cpp/src/hal/link
-  /home/test/moos-ivp-extend/src/iPing360App/ping-cpp/src/hal
-	
-	
-	#${CMAKE_SOUCRE_DIR}/src/iPing360App
-	#${CMAKE_SOUCRE_DIR}/src/iPing360App/ping-cpp/src/device
+	${CMAKE_CURRENT_SOURCE_DIR}/ping-cpp/src
+	${CMAKE_CURRENT_SOURCE_DIR}/ping-cpp/src/device
+	${CMAKE_CURRENT_SOURCE_DIR}/ping-cpp/src/message
+	${CMAKE_CURRENT_SOURCE_DIR}/ping-cpp/src/hal/link/desktop
+	${CMAKE_CURRENT_SOURCE_DIR}/ping-cpp/src/hal/link
+	${CMAKE_CURRENT_SOURCE_DIR}/ping-cpp/src/hal
 )
 
 TARGET_LINK_LIBRARIES(iPing360App
