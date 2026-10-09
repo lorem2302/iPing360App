@@ -49,6 +49,7 @@ Ping360App::Ping360App()
     m_transmit = 1;
 
     m_new_config = false; //diventa true quando almeno uno dei parametri di configurazione del sonar cambia
+    m_verbose_output = false;
 }
 
 //---------------------------------------------------------
@@ -69,17 +70,11 @@ bool Ping360App::OnNewMail(MOOSMSG_LIST &NewMail)
   for(p=NewMail.begin(); p!=NewMail.end(); p++) {
     CMOOSMsg &msg = *p;
     string key    = msg.GetKey();
-    m_new_config = true;
-
-#if 0 // Keep these around just for template
-    string comm  = msg.GetCommunity();
-    double dval  = msg.GetDouble();
-    string sval  = msg.GetString(); 
-    string msrc  = msg.GetSource();
-    double mtime = msg.GetTime();
-    bool   mdbl  = msg.IsDouble();
-    bool   mstr  = msg.IsString();
-#endif
+    // I parametri del sonar sono interi fino a 16 bit (per esempio
+    // TRANSMIT_DURATION 500, TRANSMIT_FREQUENCY 750, STOP_ANGLE 399): niente
+    // cast a uint8_t, che li troncherebbe a 0..255.
+    int ival = static_cast<int>(msg.GetDouble());
+    bool config = true;   // il messaggio cambia la configurazione del sonar
 
     if (key == "PING360_ACTIVE")
         m_state = msg.GetString(); //comando per attivare il ping360
@@ -91,31 +86,35 @@ bool Ping360App::OnNewMail(MOOSMSG_LIST &NewMail)
             m_automode = false;
     }
     else if (key == "GAIN_SETTING")
-        m_gain_setting = static_cast<uint8_t>(msg.GetDouble());
+        m_gain_setting = ival;
     else if (key == "TRANSMIT_DURATION")
-        m_transmit_duration = static_cast<uint8_t>(msg.GetDouble());
+        m_transmit_duration = ival;
     else if (key == "SAMPLE_PERIOD")
-        m_sample_period = static_cast<uint8_t>(msg.GetDouble());
+        m_sample_period = ival;
     else if (key == "TRANSMIT_FREQUENCY")
-        m_transmit_freq = static_cast<uint8_t>(msg.GetDouble());
+        m_transmit_freq = ival;
     else if (key == "NUMBER_OF_SAMPLES")
-        m_num_of_samples = static_cast<uint8_t>(msg.GetDouble());
+        m_num_of_samples = ival;
     //SET_AUTO_TRANSMIT
     else if (key == "START_ANGLE")
-        m_start_angle = static_cast<uint8_t>(msg.GetDouble());
+        m_start_angle = ival;
     else if (key == "STOP_ANGLE")
-        m_stop_angle = static_cast<uint8_t>(msg.GetDouble());
+        m_stop_angle = ival;
     else if (key == "NUM_STEPS")
-        m_num_steps = static_cast<uint8_t>(msg.GetDouble());
+        m_num_steps = ival;
     else if (key == "DELAY")
-        m_delay = static_cast<uint8_t>(msg.GetDouble());
+        m_delay = ival;
     //SET_TRANSDUCER
     else if (key == "ANGLE")
-        m_angle = static_cast<uint8_t>(msg.GetDouble());
+        m_angle = ival;
     else if (key == "TRANSMIT")
-        m_transmit = static_cast<uint8_t>(msg.GetDouble());
+        m_transmit = ival;
+    else
+        config = false;
 
-    else if (key != "APPCAST_REQ") // handled by AppCastingMOOSApp
+    if (config)
+        m_new_config = true;
+    if (!config && (key != "APPCAST_REQ")) // handled by AppCastingMOOSApp
         reportRunWarning("Unhandled Mail: " + key);
   }
 
@@ -141,7 +140,10 @@ bool Ping360App::OnConnectToServer()
 bool Ping360App::Iterate()
 {
   AppCastingMOOSApp::Iterate();
-  // Do your thing here!
+  if (!m_device) {          // OnStartUp non e' riuscito ad aprire il sonar
+      AppCastingMOOSApp::PostReport();
+      return(true);
+  }
   uint8_t mode = 1;
   uint8_t reserved = 0;
   if (m_automode == true && m_new_config == true && m_state == "on") {
@@ -174,61 +176,8 @@ bool Ping360App::Iterate()
 
   m_new_config = false;
 
-  //read, se il messaggio ha id = 2300 allora il payload è fatto in un certo modo ed è possibile estrarre varie info
-  // (vedi https://docs.bluerobotics.com/ping-protocol/pingmessage-ping360/#2300-device_data)
-  ping_message* msg_ptr = m_device->read();
-  if (msg_ptr == nullptr) {
-      AppCastingMOOSApp::PostReport();
-      return(true);
-  }
-
-  int msg_id = static_cast<int>(msg_ptr->message_id());
-  //uint8_t* mess_data = msg_ptr->message_data();
-  uint8_t* pload_data = msg_ptr->payload_data();
-
-  if (msg_id == 2300) { //dovrebbe funzionare anche senza conversione tra uint16_t e int
-      int angle = static_cast<int>(pload_data[2]); //in gradianti
-      int sample_period = static_cast<int>(pload_data[6]);
-      int num_of_samples = static_cast<int>(pload_data[10]);
-      int data_length = static_cast<int>(pload_data[12]);
-      uint8_t* data_array = pload_data + 14;
-      //creazione di una stringa dall'array
-      stringstream ss;
-      for (int i = 0; i < data_length; i++) { //i indice relativo al nuovo puntatore
-          if (i != 0) ss << ",";
-          ss << static_cast<int>(data_array[i]);
-      }
-      string data = ss.str();
-
-      Notify("PING360_ANGLE", angle);
-      Notify("PING360_SAMPLE_PERIOD", sample_period);
-      Notify("PING360_NUM_OF_SAMPLES", num_of_samples);
-      Notify("PING360_DATA", data);
-  }
-  else if (msg_id == 2301) {
-      int angle = static_cast<int>(pload_data[2]);
-      int sample_period = static_cast<int>(pload_data[6]);
-      int start_angle = static_cast<int>(pload_data[10]);
-      int stop_angle = static_cast<int>(pload_data[12]);
-      int num_of_samples = static_cast<int>(pload_data[16]);
-      int data_length = static_cast<int>(pload_data[18]);
-      uint8_t* data_array = pload_data + 20;
-
-      stringstream ss;
-      for (int i = 0; i < data_length; i++) {
-          if (i != 0) ss << ",";
-          ss << static_cast<int>(data_array[i]);
-      }
-      string data = ss.str();
-
-      Notify("PING360_ANGLE", angle);
-      Notify("PING360_SAMPLE_PERIOD", sample_period);
-      Notify("PING360_START_ANGLE", start_angle);
-      Notify("PING360_STOP_ANGLE", stop_angle);
-      Notify("PING360_NUM_OF_SAMPLES", num_of_samples);
-      Notify("PING360_DATA", data);
-  }
-
+  // Lettura di tutti i byte arrivati dall'ultimo ciclo (vedi readAvailable).
+  readAvailable();
 
   AppCastingMOOSApp::PostReport();
   return(true);
@@ -293,22 +242,22 @@ bool Ping360App::OnStartUp()
 
   }
 
-  shared_ptr<AbstractLink> port; //dichiarare prima di assegnare in if-else
-
-  // Apri la porta, UDP o seriale USB?
+  // Apri la porta, UDP o seriale USB? La porta e' un membro (m_port): il
+  // Ping360 la tiene per riferimento, quindi deve restare viva finche'
+  // esiste il dispositivo. Con una variabile locale veniva distrutta alla
+  // fine di OnStartUp.
   if (m_udp_mode)
-      port = AbstractLink::openUrl("udp:" + m_udp_host + ":" + m_udp_port); //auto: std::shared_ptr<AbstarctLink>; openUrl: metodo statico della classe AbstractLink, può essere chiamato non su un oggetto della classe
+      m_port = AbstractLink::openUrl("udp:" + m_udp_host + ":" + m_udp_port); //openUrl: metodo statico della classe AbstractLink
   else
-      port = AbstractLink::openUrl("serial:" + m_serial_name + ":" + to_string(m_serial_baud)); //modalità USB
+      m_port = AbstractLink::openUrl("serial:" + m_serial_name + ":" + to_string(m_serial_baud)); //modalità USB
 
-  if (!port) {
+  if (!m_port) {
       std::cerr << "Errore: impossibile aprire la porta seriale" << std::endl; //RIVEDI OUTPUT
       return false;
   }
   std::cout << "Porta seriale aperta" << std::endl; //RIVEDI OUTPUT
 
-  m_device = new Ping360(*port);
-  //m_device = std::make_unique<Ping360>(new Ping360(*port)); //creazione di un puntatore all'oggetto della classe 'Ping360'
+  m_device = std::make_unique<Ping360>(*m_port);
 
   if (m_device->initialize()) {
       m_connected = true;
@@ -318,11 +267,78 @@ bool Ping360App::OnStartUp()
   else {
       std::cout << "Errore nel collegamento" << std::endl; //RIVEDI OUTPUT
       Notify("PING360_CONNECTED", m_connected);
+      m_device.reset();
       return false;
   }
   
   registerVariables();	
   return(true);
+}
+
+//---------------------------------------------------------
+// Procedure: readAvailable()
+//   PingDevice::read() di ping-cpp legge UN byte per chiamata e restituisce
+//   un messaggio solo quando il parser lo ha completato: chiamandolo una
+//   volta per Iterate (4 Hz) arrivavano 4 byte al secondo, mentre una
+//   scansione e' lunga centinaia di byte. Qui si leggono a blocchi tutti i
+//   byte gia' ricevuti (la porta non blocca: restituisce 0 se il buffer e'
+//   vuoto) e li si passa al parser.
+
+void Ping360App::readAvailable()
+{
+  uint8_t buf[1024];
+  const long max_bytes = 1000000;   // protezione: al massimo ~1 MB per ciclo
+  long total = 0;
+  int n = 0;
+  while ((n = m_port->read(buf, sizeof(buf))) > 0) {
+      for (int i = 0; i < n; i++) {
+          if (m_parser.parseByte(buf[i]) == PingParser::State::NEW_MESSAGE)
+              handleMessage(m_parser.rxMessage);
+      }
+      total += n;
+      if (total >= max_bytes)
+          break;
+  }
+}
+
+//---------------------------------------------------------
+// Procedure: handleMessage()
+//   Campi letti con le classi generate da ping-cpp (ping-message-ping360.h):
+//   angle, sample_period, number_of_samples, data_length sono interi a 16
+//   bit; letti come singolo byte (pload_data[2], ...) si perdeva il byte
+//   alto (per esempio angolo 300 gradianti -> 44).
+
+void Ping360App::handleMessage(const ping_message& msg)
+{
+  int msg_id = static_cast<int>(msg.message_id());
+  if (msg_id == 2300) {          // device_data (set_transducer)
+      ping360_device_data d(msg);
+      stringstream ss;
+      for (int i = 0; i < d.data_length(); i++) {
+          if (i != 0) ss << ",";
+          ss << static_cast<int>(d.data()[i]);
+      }
+      Notify("PING360_ANGLE", d.angle());
+      Notify("PING360_SAMPLE_PERIOD", d.sample_period());
+      Notify("PING360_NUM_OF_SAMPLES", d.number_of_samples());
+      Notify("PING360_DATA", ss.str());
+      m_msg_count++;
+  }
+  else if (msg_id == 2301) {     // auto_device_data (set_auto_transmit)
+      ping360_auto_device_data d(msg);
+      stringstream ss;
+      for (int i = 0; i < d.data_length(); i++) {
+          if (i != 0) ss << ",";
+          ss << static_cast<int>(d.data()[i]);
+      }
+      Notify("PING360_ANGLE", d.angle());
+      Notify("PING360_SAMPLE_PERIOD", d.sample_period());
+      Notify("PING360_START_ANGLE", d.start_angle());
+      Notify("PING360_STOP_ANGLE", d.stop_angle());
+      Notify("PING360_NUM_OF_SAMPLES", d.number_of_samples());
+      Notify("PING360_DATA", ss.str());
+      m_msg_count++;
+  }
 }
 
 //---------------------------------------------------------

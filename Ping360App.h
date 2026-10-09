@@ -8,9 +8,13 @@
 #ifndef Ping360App_HEADER
 #define Ping360App_HEADER
 
+#include <memory>
 #include "MOOS/libMOOS/Thirdparty/AppCasting/AppCastingMOOSApp.h"
 
 #include "ping-device-ping360.h"
+#include "ping-parser.h"
+#include "ping-message-ping360.h"
+#include "abstract-link.h"
 
 class Ping360App : public AppCastingMOOSApp
 {
@@ -29,6 +33,8 @@ class Ping360App : public AppCastingMOOSApp
 
  protected:
    void registerVariables();
+   void readAvailable();                       // legge tutti i byte arrivati
+   void handleMessage(const ping_message& msg); // 2300 / 2301 -> MOOSDB
 
  private: // Configuration variables
 	 bool m_connected;
@@ -39,8 +45,14 @@ class Ping360App : public AppCastingMOOSApp
 	 int m_serial_baud;
 	 std::string m_protocol_version;
 	 bool m_new_config;
-	 Ping360* m_device;
-	 //std::unique_ptr<Ping360> m_device; //dichiarazione puntatore ad oggetto Ping360
+	 // La porta deve vivere quanto il dispositivo: Ping360 la tiene per
+	 // riferimento (PingDevice(PingPort& port) in ping-cpp).
+	 std::shared_ptr<AbstractLink> m_port;
+	 std::unique_ptr<Ping360> m_device;
+	 // Parser dei messaggi in arrivo. 4096 byte come quello interno di
+	 // PingDevice: una scansione da 1200 campioni supera i 512 di default.
+	 PingParser m_parser{4096};
+	 unsigned long m_msg_count{0};               // messaggi 2300/2301 ricevuti
 	 bool m_verbose_output; //per il momento non utilizzato
 	 //Ping360 m_device;
 
