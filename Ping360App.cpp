@@ -70,9 +70,9 @@ bool Ping360App::OnNewMail(MOOSMSG_LIST &NewMail)
   for(p=NewMail.begin(); p!=NewMail.end(); p++) {
     CMOOSMsg &msg = *p;
     string key    = msg.GetKey();
-    // I parametri del sonar sono interi fino a 16 bit (per esempio
-    // TRANSMIT_DURATION 500, TRANSMIT_FREQUENCY 750, STOP_ANGLE 399): niente
-    // cast a uint8_t, che li troncherebbe a 0..255.
+    // i parametri del sonar sono interi fino a 16 bit (es. TRANSMIT_DURATION
+    // 500, TRANSMIT_FREQUENCY 750, STOP_ANGLE 399): niente cast a uint8_t,
+    // li taglierebbe a 0..255
     int ival = static_cast<int>(msg.GetDouble());
     bool config = true;   // il messaggio cambia la configurazione del sonar
 
@@ -140,7 +140,7 @@ bool Ping360App::OnConnectToServer()
 bool Ping360App::Iterate()
 {
   AppCastingMOOSApp::Iterate();
-  if (!m_device) {          // OnStartUp non e' riuscito ad aprire il sonar
+  if (!m_device) {          // OnStartUp non è riuscito ad aprire il sonar
       AppCastingMOOSApp::PostReport();
       return(true);
   }
@@ -176,7 +176,7 @@ bool Ping360App::Iterate()
 
   m_new_config = false;
 
-  // Lettura di tutti i byte arrivati dall'ultimo ciclo (vedi readAvailable).
+  // legge tutti i byte arrivati dall'ultimo ciclo (vedi readAvailable)
   readAvailable();
 
   AppCastingMOOSApp::PostReport();
@@ -242,10 +242,9 @@ bool Ping360App::OnStartUp()
 
   }
 
-  // Apri la porta, UDP o seriale USB? La porta e' un membro (m_port): il
-  // Ping360 la tiene per riferimento, quindi deve restare viva finche'
-  // esiste il dispositivo. Con una variabile locale veniva distrutta alla
-  // fine di OnStartUp.
+  // apro la porta, UDP o seriale USB. La porta è un membro (m_port) perché il
+  // Ping360 la tiene per riferimento e deve esistere finché esiste il
+  // dispositivo: come variabile locale veniva distrutta alla fine di OnStartUp
   if (m_udp_mode)
       m_port = AbstractLink::openUrl("udp:" + m_udp_host + ":" + m_udp_port); //openUrl: metodo statico della classe AbstractLink
   else
@@ -277,17 +276,17 @@ bool Ping360App::OnStartUp()
 
 //---------------------------------------------------------
 // Procedure: readAvailable()
-//   PingDevice::read() di ping-cpp legge UN byte per chiamata e restituisce
-//   un messaggio solo quando il parser lo ha completato: chiamandolo una
+//   PingDevice::read() di ping-cpp legge un byte per chiamata e restituisce
+//   un messaggio solo quando il parser l'ha completato: chiamandolo una
 //   volta per Iterate (4 Hz) arrivavano 4 byte al secondo, mentre una
-//   scansione e' lunga centinaia di byte. Qui si leggono a blocchi tutti i
-//   byte gia' ricevuti (la porta non blocca: restituisce 0 se il buffer e'
-//   vuoto) e li si passa al parser.
+//   scansione è lunga centinaia di byte. Qui leggo a blocchi tutti i byte
+//   già arrivati (la porta non blocca, restituisce 0 se il buffer è vuoto)
+//   e li passo al parser.
 
 void Ping360App::readAvailable()
 {
   uint8_t buf[1024];
-  const long max_bytes = 1000000;   // protezione: al massimo ~1 MB per ciclo
+  const long max_bytes = 1000000;   // al massimo circa 1 MB per ciclo
   long total = 0;
   int n = 0;
   while ((n = m_port->read(buf, sizeof(buf))) > 0) {
@@ -303,10 +302,10 @@ void Ping360App::readAvailable()
 
 //---------------------------------------------------------
 // Procedure: handleMessage()
-//   Campi letti con le classi generate da ping-cpp (ping-message-ping360.h):
-//   angle, sample_period, number_of_samples, data_length sono interi a 16
-//   bit; letti come singolo byte (pload_data[2], ...) si perdeva il byte
-//   alto (per esempio angolo 300 gradianti -> 44).
+//   campi letti con le classi generate da ping-cpp (ping-message-ping360.h):
+//   angle, sample_period, number_of_samples e data_length sono interi a 16
+//   bit, e leggendoli come un byte solo (pload_data[2], ...) si perdeva il
+//   byte alto (es. angolo 300 gradianti -> 44)
 
 void Ping360App::handleMessage(const ping_message& msg)
 {
